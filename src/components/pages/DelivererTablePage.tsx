@@ -3,7 +3,7 @@ import {Deliverer} from '../../types.ts';
 import {OasisTable} from '../OasisTable.tsx';
 import {useData} from '../../hooks/useData.ts';
 import {GridColDef} from '@mui/x-data-grid';
-import {anchor, bool, linkButton} from '../cellRenderers.tsx';
+import {activeLabel, anchor, bool, linkButton} from '../cellRenderers.tsx';
 import {queryKeys} from '../../queryClient.ts';
 
 // Active first, then alphabetically — the same rule parent_view and kid_view apply in SQL.
@@ -14,7 +14,13 @@ const getDeliverers = async () =>
   ])) as Deliverer[];
 
 const columns: GridColDef<Deliverer>[] = [
-  {field: 'is_active', headerName: 'Active', width: 90, renderCell: bool},
+  {
+    field: 'is_active',
+    headerName: 'Active',
+    width: 90,
+    renderCell: bool,
+    valueFormatter: activeLabel,
+  },
   {
     field: 'name',
     headerName: 'Name',

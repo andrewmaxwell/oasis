@@ -2,7 +2,7 @@ import {getView} from '../../supabase.ts';
 import {OasisTable} from '../OasisTable.tsx';
 import {useData} from '../../hooks/useData.ts';
 import {GridColDef} from '@mui/x-data-grid';
-import {birthDate, bool, linkButton} from '../cellRenderers.tsx';
+import {activeLabel, birthDate, bool, linkButton} from '../cellRenderers.tsx';
 import {DiaperSize} from '../../types.ts';
 import {queryKeys} from '../../queryClient.ts';
 
@@ -21,7 +21,13 @@ type KidViewRow = {
 const getKids = async () => (await getView('kid_view')) as KidViewRow[];
 
 const columns: GridColDef<KidViewRow>[] = [
-  {field: 'is_active', headerName: 'Active', width: 90, renderCell: bool},
+  {
+    field: 'is_active',
+    headerName: 'Active',
+    width: 90,
+    renderCell: bool,
+    valueFormatter: activeLabel,
+  },
   {
     field: 'name',
     headerName: 'Name',

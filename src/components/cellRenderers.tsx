@@ -34,6 +34,13 @@ export const mapAnchor = ({value, row}: GridRenderCellParams) => (
   </Link>
 );
 
+/**
+ * The words the Active chip shows, as a `valueFormatter`. CSV export reads a column's
+ * formatted value, never its `renderCell`, so without this a `bool` column exports as
+ * `true` / `false`. Pair it with `bool` on every Active column.
+ */
+export const activeLabel = (value: unknown) => (value ? 'Active' : 'Inactive');
+
 export const bool = ({value}: GridRenderCellParams) => (
   <Box
     sx={{
@@ -44,7 +51,7 @@ export const bool = ({value}: GridRenderCellParams) => (
     }}
   >
     <Chip
-      label={value ? 'Active' : 'Inactive'}
+      label={activeLabel(value)}
       color={value ? 'success' : 'default'}
       size="small"
       variant="outlined"

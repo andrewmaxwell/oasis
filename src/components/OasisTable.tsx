@@ -1,5 +1,7 @@
 import {
   Button,
+  IconButton,
+  Tooltip,
   Paper,
   Typography,
   Box,
@@ -9,17 +11,20 @@ import {
   useTheme,
 } from '@mui/material';
 import {useNavigate} from 'react-router-dom';
-import {Add, Search} from '@mui/icons-material';
+import {Add, FileDownload, Search} from '@mui/icons-material';
 import {
   DataGrid,
   GridColDef,
   GridColumnVisibilityModel,
   GridFilterModel,
   GridValidRowModel,
+  useGridApiRef,
 } from '@mui/x-data-grid';
 import {useMemo, useState} from 'react';
 import {useCanWrite} from '../hooks/useAccessLevel';
 import {EmptyState, ErrorState} from './PageStates.tsx';
+import {exportFields} from '../utils/exportFields.ts';
+import {exportFileName} from '../utils/exportFileName.ts';
 
 /** Module-level: a new function identity here would re-measure every row on every render. */
 const autoRowHeight = () => 'auto' as const;
@@ -30,6 +35,8 @@ type TableHeaderProps = {
   newItemUrl?: string;
   search: string;
   onSearch: (value: string) => void;
+  /** Absent hides the button — no data yet, or the caller may not export. */
+  onExport?: () => void;
 };
 
 /**
@@ -47,9 +54,14 @@ const TableHeader = ({
   newItemUrl,
   search,
   onSearch,
+  onExport,
 }: TableHeaderProps) => {
   const navigate = useNavigate();
   const canWrite = useCanWrite();
+  const theme = useTheme();
+  // On a phone the search box, Export, and Add share one row; the word "Export" is what
+  // doesn't fit, so there it's the icon alone (still labelled for screen readers).
+  const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
   return (
     <Box
       sx={{
@@ -90,6 +102,23 @@ const TableHeader = ({
             },
           }}
         />
+        {onExport &&
+          (isPhone ? (
+            <Tooltip title="Export to Excel (CSV)">
+              <IconButton onClick={onExport} aria-label="Export">
+                <FileDownload />
+              </IconButton>
+            </Tooltip>
+          ) : (
+            <Button
+              variant="outlined"
+              onClick={onExport}
+              startIcon={<FileDownload />}
+              sx={{flexShrink: 0, whiteSpace: 'nowrap'}}
+            >
+              Export
+            </Button>
+          ))}
         {canWrite && newItemUrl && (
           <Button
             variant="contained"
@@ -139,6 +168,11 @@ export const OasisTable = <T extends {id: string}>({
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
   const [search, setSearch] = useState('');
+  const apiRef = useGridApiRef();
+  // Bulk export puts refugee families' PII in a file that outlives the session, so it
+  // follows the write gate: read-only volunteers can look things up but not take the
+  // roster away. Like every client-side gate this is an affordance, not enforcement.
+  const canExport = useCanWrite();
 
   const filterModel: GridFilterModel = useMemo(
     () => ({
@@ -187,6 +221,19 @@ export const OasisTable = <T extends {id: string}>({
     [isPhone, columns, keep, overrides],
   );
 
+  // The grid's own exporter, driven from our header: by default it exports the rows the
+  // quick filter left, in the grid's sort order, and it already handles the Excel
+  // quirks — CRLF, quoting, and `escapeFormulas` for cells starting = + - @.
+  const exportCsv = () =>
+    apiRef.current?.exportDataAsCsv({
+      fields: exportFields(columns, overrides),
+      fileName: exportFileName(label, new Date()),
+      // Without the BOM, Excel reads the file as the local code page and mangles every
+      // accented or non-Latin name — most of this roster.
+      utf8WithBom: true,
+      escapeFormulas: true,
+    });
+
   return (
     <Paper sx={{mt: 2, p: {xs: 1.5, sm: 2}}}>
       {error ? (
@@ -203,8 +250,10 @@ export const OasisTable = <T extends {id: string}>({
             newItemUrl={newItemUrl}
             search={search}
             onSearch={setSearch}
+            onExport={canExport && data?.length ? exportCsv : undefined}
           />
           <DataGrid
+            apiRef={apiRef}
             sx={{
               border: 0,
               // The "Active" chip is one of the columns a phone hides, so without this an

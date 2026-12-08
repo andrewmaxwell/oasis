@@ -2,7 +2,13 @@ import {OasisTable} from '../OasisTable.tsx';
 import {useData} from '../../hooks/useData.ts';
 import {getView} from '../../supabase.ts';
 import {GridColDef} from '@mui/x-data-grid';
-import {anchor, bool, linkButton, mapAnchor} from '../cellRenderers.tsx';
+import {
+  activeLabel,
+  anchor,
+  bool,
+  linkButton,
+  mapAnchor,
+} from '../cellRenderers.tsx';
 import {getDiaperQuantity} from '../../utils/calcDiaperSizes.ts';
 import {consolidateOrderKids} from '../../utils/consolidateOrderKids.ts';
 import {DiaperSize} from '../../types.ts';
@@ -22,7 +28,13 @@ type ParentViewRow = {
 };
 
 const columns: GridColDef<ParentViewRow>[] = [
-  {field: 'is_active', headerName: 'Active', renderCell: bool, width: 90},
+  {
+    field: 'is_active',
+    headerName: 'Active',
+    renderCell: bool,
+    valueFormatter: activeLabel,
+    width: 90,
+  },
   {
     field: 'name',
     headerName: 'Name',
