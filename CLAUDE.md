@@ -306,6 +306,8 @@ and the table overflowing the viewport.
 deliverers list, and the deliverer dropdown.
 [dashboard.spec.ts](e2e/dashboard.spec.ts) pins the counts against the lists they summarize
 (ISSUES #48).
+[passwordReset.spec.ts](e2e/passwordReset.spec.ts) pins the admin "Send password reset
+email" button: it emails the user on the page, not the admin, with a link back to this app.
 
 Supabase is **mocked at the network boundary**, not run locally: no Docker, no test
 project, no credentials, identical on a laptop and in CI.

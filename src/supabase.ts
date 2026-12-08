@@ -75,6 +75,25 @@ export const signIn = async (email: string, password: string) => {
   if (error) fail(error);
 };
 
+/**
+ * Emails `email` a password-recovery link. Admins use it from a user's page for someone who
+ * can't sign in.
+ *
+ * This is Supabase's public "forgot password" endpoint, not an admin call, so it needs no
+ * edge function. It doesn't touch the caller's session, and the user's current password
+ * keeps working until they set a new one. The link comes back with `type=recovery` in the
+ * fragment, which `consumePasswordSetupRedirect` turns into a trip to /changePassword.
+ *
+ * `redirectTo` has to be on the project's Redirect URLs allow-list (Authentication → URL
+ * Configuration). If it isn't, Supabase quietly sends the user to the Site URL instead.
+ */
+export const sendPasswordReset = async (email: string) => {
+  const {error} = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin + import.meta.env.BASE_URL,
+  });
+  if (error) fail(error);
+};
+
 export const updatePassword = async (password: string) => {
   const {error} = await supabase.auth.updateUser({password});
   if (error) fail(error);

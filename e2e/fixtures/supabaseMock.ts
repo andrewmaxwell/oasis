@@ -3,7 +3,8 @@ import {Database, Row, seed, views} from './database.ts';
 
 /**
  * A small stand-in for the parts of Supabase this app talks to: PostgREST reads, inserts
- * and updates, the password grant, and the realtime socket.
+ * and updates, the password grant, password-recovery emails, the read side of the
+ * user-management edge function, and the realtime socket.
  *
  * It implements only the query surface `src/supabase.ts` actually uses — `select=*`,
  * `col=eq.value` filters, `order=col.asc`, `count=exact` HEAD requests,
@@ -179,14 +180,34 @@ const createOrder = (db: Database, args: Row) => {
   return orderId;
 };
 
+/** An auth account as the user-management edge function returns it. */
+export type AuthUser = {
+  id: string;
+  email: string;
+  user_metadata: {name?: string; notes?: string};
+  app_metadata: {access_level?: string};
+};
+
 export type MockHandle = {
   /** The mock's current rows — assert against this to check what the app actually wrote. */
   db: Database;
+  /** Auth accounts the user-management function can look up. */
+  users: AuthUser[];
+  /** Every recovery email the app asked Supabase to send, in order. */
+  passwordResets: {email: string; redirectTo: string | null}[];
 };
 
-export const mockSupabase = async (page: Page): Promise<MockHandle> => {
+type MockOptions = {
+  /** The signed-in account's level. Admin is needed for /users. */
+  accessLevel?: 'readOnly' | 'readWrite' | 'admin';
+};
+
+export const mockSupabase = async (
+  page: Page,
+  {accessLevel = 'readWrite'}: MockOptions = {},
+): Promise<MockHandle> => {
   const db = seed();
-  const handle: MockHandle = {db};
+  const handle: MockHandle = {db, users: [], passwordResets: []};
 
   // Registered FIRST on purpose: Playwright matches routes in reverse order of
   // registration, so this catch-all is the lowest-priority handler and only sees requests
@@ -223,7 +244,7 @@ export const mockSupabase = async (page: Page): Promise<MockHandle> => {
           email: 'staff@oasis4refugees.org',
           // Read by useAccessLevel. It must be app_metadata, never user_metadata — see
           // CLAUDE.md §4; a readWrite level in user_metadata would be self-granted.
-          app_metadata: {access_level: 'readWrite', provider: 'email'},
+          app_metadata: {access_level: accessLevel, provider: 'email'},
           user_metadata: {},
           created_at: new Date().toISOString(),
         },
@@ -232,7 +253,36 @@ export const mockSupabase = async (page: Page): Promise<MockHandle> => {
     if (url.pathname.endsWith('/logout')) {
       return route.fulfill({status: 204, headers: CORS, body: ''});
     }
+    if (url.pathname.endsWith('/recover')) {
+      // supabase-js sends redirectTo as a query parameter, not in the body.
+      const {email} = route.request().postDataJSON() as {email: string};
+      handle.passwordResets.push({
+        email,
+        redirectTo: url.searchParams.get('redirect_to'),
+      });
+      return json(route, {});
+    }
     return json(route, {});
+  });
+
+  // Read-only on purpose: the user-management function's writes go through the service
+  // role, and a mock of them would test nothing the real function does.
+  await page.route('**/functions/v1/user-management', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      return route.fulfill({status: 204, headers: CORS, body: ''});
+    }
+    const {action, args = []} = route.request().postDataJSON() as {
+      action: string;
+      args: unknown[];
+    };
+    if (action === 'listUsers') return json(route, {users: handle.users});
+    if (action === 'getUserById') {
+      const user = handle.users.find((u) => u.id === args[0]);
+      return json(route, user ? {user} : {error: 'User not found'});
+    }
+    throw new Error(
+      `supabaseMock: unsupported user-management action ${action}`,
+    );
   });
 
   await page.route('**/rest/v1/**', async (route) => {

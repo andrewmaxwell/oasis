@@ -5,7 +5,7 @@ import {useToast} from '../../hooks/useToast.ts';
 import {useConfirm} from '../../hooks/useConfirm.ts';
 import {ErrorState, FormSkeleton} from '../PageStates.tsx';
 import {Link, useNavigate, useParams} from 'react-router-dom';
-import {userManagement} from '../../supabase.ts';
+import {sendPasswordReset, userManagement} from '../../supabase.ts';
 import {
   FormField,
   AppUser,
@@ -105,6 +105,25 @@ const UserPage = () => {
       }),
   });
 
+  const resetPassword = useMutation({
+    mutationFn: sendPasswordReset,
+    onSuccess: (_, email) => showToast(`Password reset email sent to ${email}`),
+    onError: (e: Error) =>
+      showToast(`Could not send the reset email: ${e.message}`, {
+        severity: 'error',
+      }),
+  });
+
+  const onResetPasswordClick = async () => {
+    if (!user?.email) return;
+    const ok = await confirm({
+      title: 'Send a password reset email?',
+      message: `${user.email} will get a link to choose a new password. Their current password keeps working until they do.`,
+      confirmLabel: 'Send',
+    });
+    if (ok) resetPassword.mutate(user.email);
+  };
+
   const onDeleteClick = async () => {
     if (!user?.id) return;
     const ok = await confirm({
@@ -168,7 +187,14 @@ const UserPage = () => {
       </ul>
 
       {user.id && (
-        <Box sx={{mt: 4}}>
+        <Box sx={{mt: 4, display: 'flex', flexWrap: 'wrap', gap: 2}}>
+          <Button
+            variant="outlined"
+            onClick={onResetPasswordClick}
+            disabled={resetPassword.isPending}
+          >
+            Send password reset email
+          </Button>
           <Button
             color="error"
             onClick={onDeleteClick}
